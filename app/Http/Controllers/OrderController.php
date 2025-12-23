@@ -6,9 +6,17 @@ use Illuminate\Support\Facades\DB;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Requests\UpdateOrderStatusRequest;
 use App\Models\Customer;
+use App\Services\NotificationService;
 
 class OrderController extends Controller
 {
+     protected $notificationService;
+
+    public function __construct(NotificationService $notificationService)
+    {
+        $this->notificationService = $notificationService;
+    }
+
       public function index($customerId)
 {
     $customer = Customer::findOrFail($customerId);
@@ -34,7 +42,15 @@ class OrderController extends Controller
                     'quantity' => $item['quantity'],
                 ]);
             }
+        $customer = Customer::findOrFail($request->customer_id);
+            $this->notificationService->notify(
+                'order_status_changed',
+                $customer,
+                ['order_id' => $order->id, 'status' => $order->status],
+                ['mail', 'database']
+            );
         });
+
 
         return response()->json([
             'message' => 'Order created successfully'
@@ -58,7 +74,12 @@ public function update(UpdateOrderStatusRequest $request, Order $order)
 public function destroy(Order $order)
 {
     $order->delete();
-
+  $this->notificationService->notify(
+            'operation_failed',
+            $order->customer,
+            ['reason' => "Order #{$order->id} deleted"],
+            ['database']
+        );
     return response()->json([
         'message' => 'Order deleted successfully'
     ]);
